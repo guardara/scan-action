@@ -1,0 +1,82 @@
+name: Guardara scan
+description: >-
+  Scan Dockerfiles, Kubernetes manifests, CloudFormation templates and Terraform plans with
+  Guardara Sensor, and show what to fix on the pull request.
+author: Guardara
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  token:
+    description: A CI token from Guardara AI. Keep it in a secret.
+    required: true
+  path:
+    description: The directory to scan.
+    default: .
+  fail-on:
+    description: Fail the check on a finding this severe or worse (critical, high, medium, low or none).
+    default: high
+  upload-sarif:
+    description: >-
+      Show the findings on the pull request through GitHub code scanning. Needs the
+      security-events write permission. In a private repository it also needs the actions read
+      permission and GitHub Code Security.
+    default: "true"
+  upload:
+    description: Send the results to Code scans in Guardara AI.
+    default: "true"
+  version:
+    description: The Guardara Sensor release to use, such as v1.6.5, or latest.
+    default: latest
+  guardara-url:
+    description: Guardara AI's address.
+    default: https://www.guardara.ai
+
+outputs:
+  sarif:
+    description: Path of the results as a SARIF file.
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Guardara Sensor
+      shell: bash
+      env:
+        GUARDARA_CI_TOKEN: ${{ inputs.token }}
+        GUARDARA_URL: ${{ inputs.guardara-url }}
+        GUARDARA_VERSION: ${{ inputs.version }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        GUARDARA_CI_TOKEN: ${{ inputs.token }}
+        GUARDARA_URL: ${{ inputs.guardara-url }}
+        SCAN_PATH: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        UPLOAD: ${{ inputs.upload }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # The findings reach the pull request before the check fails because of them.
+    - name: Show the findings on the pull request
+      if: ${{ inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != '' }}
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        # Code scanning keeps one set of results for each category.
+        category: ${{ inputs.path == '.' && 'guardara' || format('guardara-{0}', inputs.path) }}
+
+    - name: Check the result
+      shell: bash
+      env:
+        STATUS: ${{ steps.scan.outputs.status }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        case "$STATUS" in
+          0) ;;
+          2) echo "::error::Guardara found problems that are $FAIL_ON or worse. The job summary lists them."; exit 1 ;;
+          *) echo "::error::The scan did not finish (exit status $STATUS). See the Scan step's log."; exit 1 ;;
+        esac

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck install.sh scan.sh
+      - run: python3 -m unittest discover test
+
+  # The action itself, against a stand-in for Guardara AI.
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          python3 test/fake_guardara.py 8123 &
+          mkdir clean problem && touch problem/Dockerfile
+      - uses: ./
+        with:
+          token: test-token
+          path: clean
+          upload-sarif: false
+          guardara-url: http://127.0.0.1:8123
+      - id: problem
+        continue-on-error: true
+        uses: ./
+        with:
+          token: test-token
+          path: problem
+          upload-sarif: false
+          guardara-url: http://127.0.0.1:8123
+      - run: test "$OUTCOME" = failure && test -s "$SARIF"
+        env:
+          OUTCOME: ${{ steps.problem.outcome }}
+          SARIF: ${{ steps.problem.outputs.sarif }}
