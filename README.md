@@ -65,10 +65,10 @@ for your later steps.
 
 ## Good to know
 
-- **On the pull request**, GitHub shows a finding only when its line changed. Secrets are on their own
-  line, and findings about Dockerfiles usually are too, but one whose instruction contains
-  parentheses, such as `$(uname -m)`, can be on the first line of the file. Those about YAML and JSON
-  files are on the first line of the document. The job summary lists every finding.
+- **On the pull request**, GitHub shows a finding only when its line changed. Secrets and findings
+  about Dockerfiles are on their own line, but the one that an image runs as root is on the file's
+  last line. Those about YAML and JSON files are on the first line of the document. The job summary
+  lists every finding.
 - **Private repositories** need GitHub Code Security, a part of GitHub Advanced Security, to show
   findings on the pull request. Without it, set `upload-sarif: false`.
 - **Dependabot** pull requests read a separate set of secrets. Add `GUARDARA_CI_TOKEN` there too,
@@ -87,9 +87,11 @@ for your later steps.
   `.next`, `.terraform` and `__pycache__`.
 - **Runners** must be Linux, on x64 or arm64.
 - **What leaves the runner:** with `upload`, the findings and the commit they came from go to
-  Guardara AI, not your files. A finding on a Dockerfile quotes the line it is about, so a secret in
-  that line goes with it: an `ENV` or `ARG` value, a password in an `ADD` address, or a token in a
-  `curl` command that is piped to a shell. The job's log and summary show the same.
+  Guardara AI, not your files. A finding on a Dockerfile names only the variable, the server or the
+  base image it is about. The rest of the line can hold a secret, so it is left out. The job's log and
+  summary show the same.
+- **Use Guardara Sensor v1.6.6 or later**, as `latest` does. In findings about Dockerfiles, earlier
+  releases quoted the line or its first 60 characters. If a password or token was in one, change it.
 - The action downloads Guardara Sensor from Guardara AI and stops if the package does not match its
   checksum.
 
